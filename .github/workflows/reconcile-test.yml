@@ -6,8 +6,11 @@ name: Reconcile test Landscape with the repo
 # Also runnable by hand via workflow_dispatch. Terraform's own plan/apply
 # diffing is what makes this "reconcile" now — no custom pruning logic.
 on:
-  schedule:
-    - cron: "*/30 * * * *"
+  # Schedule paused 2026-12-19 while investigating the upgrade-profile
+  # feature; workflow_dispatch still works for a manual run. Restore the
+  # schedule: block below to resume.
+  # schedule:
+  #   - cron: "*/30 * * * *"
   workflow_dispatch: {}
 
 jobs:
