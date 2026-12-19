@@ -46,6 +46,17 @@ Required environment variables (same ones the provider block reads):
   TF_STATE_FILE          e.g. development.tfstate.plain — the plaintext
                           state file path passed to `terraform init
                           -backend-config="path=..."`, relative to terraform/
+
+Also prunes stale `landscape_script_v2_attachment` state entries for the
+same reason: the provider's Read for that resource doesn't treat a 404 as
+"gone, plan a create" — it errors the whole apply outright ("Attachment
+not found"), even for an attachment being destroyed anyway (e.g. one whose
+filename changed because it's no longer split into a .partNNN chunk — see
+tools/terraform_manifest.py's chunk-size history). Checking
+`GET /api/scripts/{script_id}/attachments/{id}` — the same endpoint the
+provider's own Read calls — directly before apply, and dropping any
+instance that 404s, sidesteps the hard failure the same way the script
+side does above.
 """
 import json
 import os
@@ -58,6 +69,7 @@ TERRAFORM_DIR = Path(__file__).resolve().parent.parent / "terraform"
 MANIFEST_PATH = TERRAFORM_DIR / ".generated" / "manifest.json"
 RESOURCE_TYPE = "landscape_script_v2"
 RESOURCE_NAME = "this"
+ATTACHMENT_RESOURCE_TYPE = "landscape_script_v2_attachment"
 PROVIDER_ADDRESS = 'provider["registry.terraform.io/jansdhillon/landscape"]'
 PAGE_LIMIT = 1000
 
@@ -169,6 +181,47 @@ def tracked_instances(state: dict) -> "dict[str, dict]":
     return {inst["index_key"]: inst for inst in res.get("instances", [])}
 
 
+def attachment_resource_block(state: dict) -> "dict | None":
+    for res in state.get("resources", []):
+        if res.get("type") == ATTACHMENT_RESOURCE_TYPE and res.get("name") == RESOURCE_NAME:
+            return res
+    return None
+
+
+def attachment_exists(base_url: str, token: str, script_id: int, attachment_id: int) -> bool:
+    resp = requests.get(
+        f"{base_url}/api/scripts/{script_id}/attachments/{attachment_id}",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=30,
+    )
+    if resp.status_code == 404:
+        return False
+    resp.raise_for_status()
+    return True
+
+
+def prune_stale_attachments(state: dict, base_url: str, token: str) -> int:
+    resource = attachment_resource_block(state)
+    if resource is None:
+        return 0
+
+    dropped = 0
+    for inst in list(resource.get("instances", [])):
+        attrs = inst.get("attributes", {})
+        script_id = attrs.get("script_id")
+        attachment_id = attrs.get("id")
+        if script_id is None or attachment_id is None:
+            continue
+        if not attachment_exists(base_url, token, script_id, attachment_id):
+            print(
+                f"dropping stale attachment state entry: {inst['index_key']} "
+                f"(script_id={script_id}, id={attachment_id})"
+            )
+            resource["instances"].remove(inst)
+            dropped += 1
+    return dropped
+
+
 def adopt(state: dict, title: str, attributes: dict) -> None:
     resource = resource_block(state)
     if resource is None:
@@ -259,11 +312,16 @@ def main() -> int:
         adopt(state, title, build_attributes(detail))
         adopted += 1
 
-    if adopted or dropped:
+    attachment_dropped = prune_stale_attachments(state, base_url, token)
+
+    if adopted or dropped or attachment_dropped:
         state["serial"] = state.get("serial", 0) + 1
         state_path.write_text(json.dumps(state, indent=2) + "\n")
 
-    print(f"Adopted {adopted}, dropped {dropped} stale, pre-existing script(s) in Terraform state.")
+    print(
+        f"Adopted {adopted}, dropped {dropped} stale script(s), "
+        f"pruned {attachment_dropped} stale attachment(s) in Terraform state."
+    )
     return 0
 
 
