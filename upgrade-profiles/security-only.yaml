@@ -1,0 +1,11 @@
+title: "Upgrades | Security Only"
+every: week
+# All 7 days -> effectively a daily run, since "every" only offers
+# week/hour, no native daily option.
+on_days: [mo, tu, we, th, fr, sa, su]
+# 12:00 noon CST (UTC-6, standard time — not adjusted for daylight saving)
+# = 18:00 UTC. See upgrade-profiles/README.md for the caveat that this is
+# assumed, not confirmed, to run in UTC.
+at_hour: 18
+upgrade_type: security
+all_computers: true
