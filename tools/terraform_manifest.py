@@ -53,10 +53,22 @@ attachments each spent ~18.5 minutes stalled before each attachment
 past the first one on the same script — every actual HTTP round trip in
 the shim's own logs completed in under a millisecond, so the delay sits
 somewhere between the provider/Landscape server, not in transport —
-while scripts with a single attachment had no such stall at all. The
-default below keeps every file we currently ship to exactly one
-attachment; ATTACHMENT_MAX_PARTS still guards against a single file ever
-growing past what one piece can hold.
+while scripts with a single attachment had no such stall at all.
+
+But collapsing those files to one attachment each hit a second, separate
+limit: CreateScriptAttachment started failing with "adding an attachment
+... would exeed the total size for attachment permitted by this account
+(1048576)". Despite the wording, this isn't a cumulative account-wide
+total — the exact same file, at the same total byte count, previously
+uploaded fine as several smaller chunks — it's a per-attachment cap on
+the "content" field's length, measured on the base64 TEXT (1,048,576
+bytes), not the decoded binary (install-absolute.tar.gz's single-chunk
+content was 1,297,732 base64 characters — over the cap — decoding to
+~973KB, comfortably under it). The default below stays safely under that
+per-attachment cap while still chunking far coarser than the original
+500,000-character default, so these two files land in 2 parts each
+instead of 3-4; ATTACHMENT_MAX_PARTS still guards against a single file
+ever growing past what the 5-attachments-per-script cap can hold.
 """
 import base64
 import json
@@ -230,7 +242,7 @@ def build_script_entry(script_path: Path, meta: dict, attachment_paths: list, ch
 
 
 def main() -> int:
-    chunk_b64_chars = int(os.environ.get("LANDSCAPE_ATTACHMENT_CHUNK_BYTES", 5_000_000))
+    chunk_b64_chars = int(os.environ.get("LANDSCAPE_ATTACHMENT_CHUNK_BYTES", 1_000_000))
     # Lets development/test environments share a Landscape account/title
     # namespace with production without their scripts colliding on title —
     # e.g. "DEV-Install Warden" vs "TEST-Install Warden" vs "Install Warden".
