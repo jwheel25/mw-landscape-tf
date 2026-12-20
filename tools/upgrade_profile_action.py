@@ -17,6 +17,20 @@ List-valued parameters (on_days, tags) use the AWS-Query-style
 landscape-api-py3 reference client's _encode_list()), not a JSON array or
 repeated bare keys.
 
+CreateUpgradeProfile identifies a profile by a separate "name" parameter,
+distinct from the "title" shown in the UI (confirmed against Canonical's
+own docs example, which creates with name=test1 and gets back a profile
+with both a name and an auto title) — AssociateUpgradeProfile and
+RemoveUpgradeProfile both reference a profile by that same "name", not by
+title. A first real run here sent "title" only (no "name"); it created
+the profile and the UI showed the right title, but the immediate
+AssociateUpgradeProfile right after failed with "No upgrade profile found
+with name '<our title string>'" — the server was tracking some other,
+unknown name. To stay in full control, every call here passes both: an
+explicit deterministic `name` slugified from the YAML `title` (so
+create/associate/remove always agree on it, instead of trusting whatever
+the server derives on its own), plus the literal `title` for display.
+
 Usage: py tools/upgrade_profile_action.py create|remove
 Reads the profile as JSON from the UPGRADE_PROFILE_JSON env var. Auth comes
 from TF_VAR_landscape_base_url / TF_VAR_landscape_token — not passed
@@ -26,12 +40,17 @@ directly (see terraform/upgrade_profiles.tf).
 """
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
 API_VERSION = "2011-08-01"
+
+
+def slugify(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
 
 
 def encode_list(params: dict, name: str, values: list) -> None:
@@ -52,7 +71,9 @@ def call_action(base_url: str, token: str, action: str, params: dict) -> dict:
 
 
 def create(base_url: str, token: str, profile: dict) -> None:
+    name = slugify(profile["title"])
     params = {
+        "name": name,
         "title": profile["title"],
         "every": profile["every"],
         "at_hour": profile["at_hour"],
@@ -67,7 +88,7 @@ def create(base_url: str, token: str, profile: dict) -> None:
         encode_list(params, "on_days", profile["on_days"])
     call_action(base_url, token, "CreateUpgradeProfile", params)
 
-    assoc_params = {"name": profile["title"]}
+    assoc_params = {"name": name}
     if profile.get("all_computers"):
         assoc_params["all_computers"] = "true"
     elif profile.get("tags"):
@@ -76,7 +97,7 @@ def create(base_url: str, token: str, profile: dict) -> None:
 
 
 def remove(base_url: str, token: str, profile: dict) -> None:
-    call_action(base_url, token, "RemoveUpgradeProfile", {"name": profile["title"]})
+    call_action(base_url, token, "RemoveUpgradeProfile", {"name": slugify(profile["title"])})
 
 
 def main() -> int:
