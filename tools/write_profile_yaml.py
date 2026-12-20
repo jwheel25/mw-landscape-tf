@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Write or overwrite one reboot-profiles/*.yaml or upgrade-profiles/*.yaml
+file from GitHub Actions workflow_dispatch inputs — see
+.github/workflows/create-reboot-profile.yml and
+.github/workflows/create-upgrade-profile.yml. Lets a profile be created or
+edited by filling in a form instead of hand-editing YAML; editing means
+re-running the workflow with the same file stem and the full set of desired
+fields, since this always writes the complete file rather than patching it.
+
+Usage: python3 tools/write_profile_yaml.py reboot|upgrade <file-stem>
+Reads every field as its own environment variable, named after the
+workflow_dispatch input (see those two workflow files for the exact list).
+"""
+import os
+import sys
+from pathlib import Path
+
+import yaml
+
+DIRS = {"reboot": "reboot-profiles", "upgrade": "upgrade-profiles"}
+
+
+def split_list(value: str) -> list:
+    return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def require(env: dict, key: str, path) -> str:
+    value = env.get(key, "").strip()
+    if not value:
+        raise SystemExit(f"ERROR: {key} is required to write {path}")
+    return value
+
+
+def build_reboot_profile(env: dict, path) -> dict:
+    profile = {
+        "title": require(env, "TITLE", path),
+        "on_days": split_list(require(env, "ON_DAYS", path)),
+        "at_hour": int(require(env, "AT_HOUR", path)),
+    }
+    if env.get("AT_MINUTE", "").strip():
+        profile["at_minute"] = int(env["AT_MINUTE"])
+    if env.get("ALL_COMPUTERS", "").lower() == "true":
+        profile["all_computers"] = True
+    if env.get("DELIVER_WITHIN", "").strip():
+        profile["deliver_within"] = int(env["DELIVER_WITHIN"])
+    if env.get("DELIVER_DELAY_WINDOW", "").strip():
+        profile["deliver_delay_window"] = int(env["DELIVER_DELAY_WINDOW"])
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("TAGS", "").strip():
+        profile["tags"] = split_list(env["TAGS"])
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
+def build_upgrade_profile(env: dict, path) -> dict:
+    every = require(env, "EVERY", path)
+    profile = {
+        "title": require(env, "TITLE", path),
+        "every": every,
+        "at_hour": int(require(env, "AT_HOUR", path)),
+        "upgrade_type": require(env, "UPGRADE_TYPE", path),
+    }
+    on_days = split_list(env.get("ON_DAYS", ""))
+    if every == "week" and not on_days:
+        raise SystemExit(f"ERROR: on_days is required when every=week ({path})")
+    if on_days:
+        profile["on_days"] = on_days
+    if env.get("AT_MINUTE", "").strip():
+        profile["at_minute"] = int(env["AT_MINUTE"])
+    if env.get("DELIVER_WITHIN", "").strip():
+        profile["deliver_within"] = int(env["DELIVER_WITHIN"])
+    if env.get("DELIVER_DELAY_WINDOW", "").strip():
+        profile["deliver_delay_window"] = int(env["DELIVER_DELAY_WINDOW"])
+    if env.get("AUTOREMOVE", "").lower() == "true":
+        profile["autoremove"] = True
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("ALL_COMPUTERS", "").lower() == "true":
+        profile["all_computers"] = True
+    if env.get("TAGS", "").strip():
+        profile["tags"] = split_list(env["TAGS"])
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
+BUILDERS = {"reboot": build_reboot_profile, "upgrade": build_upgrade_profile}
+
+
+def main() -> int:
+    if len(sys.argv) != 3 or sys.argv[1] not in DIRS:
+        raise SystemExit("usage: write_profile_yaml.py reboot|upgrade <file-stem>")
+    kind, stem = sys.argv[1], sys.argv[2]
+    path = Path(DIRS[kind]) / f"{stem}.yaml"
+
+    profile = BUILDERS[kind](os.environ, path)
+
+    path.write_text(yaml.safe_dump(profile, sort_keys=False))
+    print(f"wrote {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
