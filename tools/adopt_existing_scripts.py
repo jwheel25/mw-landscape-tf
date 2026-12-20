@@ -57,6 +57,21 @@ tools/terraform_manifest.py's chunk-size history). Checking
 provider's own Read calls — directly before apply, and dropping any
 instance that 404s, sidesteps the hard failure the same way the script
 side does above.
+
+Pruning a stale *state* entry doesn't touch the attachment actually sitting
+in Landscape, though — it was only ever dropped from Terraform's view. If a
+later chunking run reuses the same filename (chunk counts/boundaries are a
+function of file size and LANDSCAPE_ATTACHMENT_CHUNK_BYTES, so e.g.
+"install-absolute.tar.gz.part000" can recur across unrelated chunkings),
+the provider's Create then fails outright too — "an attachment with a name
+of '<filename>' already exists for script '<id>'"/DuplicateScriptAttachment
+— since Landscape itself still has the old orphan under that name. Before
+apply, for every active script, any live Landscape attachment whose
+filename matches one Terraform now wants to create (desired-but-untracked)
+is deleted via the legacy RemoveScriptAttachment action (script_id +
+filename — the same call the provider's own attachment Delete makes, per
+ScriptV2AttachmentResource.Delete in script_v2_attachment_resource.go), so
+the next `apply` creates a clean copy instead of colliding with the orphan.
 """
 import json
 import os
@@ -72,6 +87,7 @@ RESOURCE_NAME = "this"
 ATTACHMENT_RESOURCE_TYPE = "landscape_script_v2_attachment"
 PROVIDER_ADDRESS = 'provider["registry.terraform.io/jansdhillon/landscape"]'
 PAGE_LIMIT = 1000
+LEGACY_API_VERSION = "2011-08-01"
 
 
 def login(base_url: str, access_key: str, secret_key: str) -> str:
@@ -222,6 +238,52 @@ def prune_stale_attachments(state: dict, base_url: str, token: str) -> int:
     return dropped
 
 
+def remove_attachment(base_url: str, token: str, script_id: int, filename: str) -> None:
+    resp = requests.get(
+        f"{base_url}/api/",
+        params={
+            "action": "RemoveScriptAttachment",
+            "version": LEGACY_API_VERSION,
+            "script_id": script_id,
+            "filename": filename,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=30,
+    )
+    resp.raise_for_status()
+
+
+def delete_orphaned_attachments(
+    state: dict, base_url: str, token: str, manifest: dict, existing_by_title: "dict[str, int]"
+) -> int:
+    tracked_attachment_keys = {
+        inst["index_key"] for inst in (attachment_resource_block(state) or {}).get("instances", [])
+    }
+
+    deleted = 0
+    for script in manifest["scripts"]:
+        title = script["title"]
+        script_id = existing_by_title.get(title)
+        desired_filenames = {a["filename"] for a in script.get("attachments", [])}
+        if script_id is None or not desired_filenames:
+            continue
+
+        detail = get_script_detail(base_url, token, script_id)
+        for live in detail.get("attachments") or []:
+            filename = live.get("filename")
+            if filename not in desired_filenames:
+                continue
+            if f"{title}/{filename}" in tracked_attachment_keys:
+                continue  # already tracked — apply will reconcile/replace it normally
+            print(
+                f"deleting orphaned attachment: {title}/{filename} "
+                f"(script_id={script_id}, id={live.get('id')}) — untracked but name collides"
+            )
+            remove_attachment(base_url, token, script_id, filename)
+            deleted += 1
+    return deleted
+
+
 def adopt(state: dict, title: str, attributes: dict) -> None:
     resource = resource_block(state)
     if resource is None:
@@ -313,6 +375,7 @@ def main() -> int:
         adopted += 1
 
     attachment_dropped = prune_stale_attachments(state, base_url, token)
+    attachment_deleted = delete_orphaned_attachments(state, base_url, token, manifest, existing_by_title)
 
     if adopted or dropped or attachment_dropped:
         state["serial"] = state.get("serial", 0) + 1
@@ -320,7 +383,8 @@ def main() -> int:
 
     print(
         f"Adopted {adopted}, dropped {dropped} stale script(s), "
-        f"pruned {attachment_dropped} stale attachment(s) in Terraform state."
+        f"pruned {attachment_dropped} stale attachment state entr(ies), "
+        f"deleted {attachment_deleted} orphaned Landscape attachment(s)."
     )
     return 0
 
