@@ -34,8 +34,18 @@ it immediately for AssociateUpgradeProfile. remove() runs in a destroy-time
 provisioner with no access to create's response (terraform_data's
 self.input on destroy is only the original profile JSON we fed in, nothing
 persisted from create), so it can't know the server-assigned name locally
-either — it looks the profile up by title via GetUpgradeProfiles instead,
-and uses the name from that match.
+either — it looks the profile up by title via GetUpgradeProfiles instead.
+
+terraform_data has no real binding to the remote Landscape object (it's not
+a genuine provider resource with its own read/refresh), so a failed or
+retried apply can leave orphaned duplicate profiles under the same title
+with nothing in Terraform state pointing at the extras. Both remove() and
+create() therefore treat "every profile with this title" as the unit of
+work, not "the one profile this resource created" — remove() deletes all
+matches on destroy, and create() defensively deletes any pre-existing
+matches before creating a fresh one, so a destroy+recreate (e.g. via
+`terraform apply -replace=...`) also self-heals any orphans left over from
+before, instead of just adding to them.
 
 Usage: py tools/upgrade_profile_action.py create|remove
 Reads the profile as JSON from the UPGRADE_PROFILE_JSON env var. Auth comes
@@ -71,15 +81,24 @@ def call_action(base_url: str, token: str, action: str, params: dict) -> dict:
         raise SystemExit(f"ERROR: {action} failed ({e.code}): {e.read().decode(errors='replace')}")
 
 
-def find_profile_name_by_title(base_url: str, token: str, title: str) -> str:
+def find_profile_names_by_title(base_url: str, token: str, title: str) -> "list[str]":
     profiles = call_action(base_url, token, "GetUpgradeProfiles", {})
-    for p in profiles:
-        if p.get("title") == title or p.get("name") == title:
-            return p["name"]
-    raise SystemExit(f"ERROR: no upgrade profile found with title {title!r} via GetUpgradeProfiles")
+    return [p["name"] for p in profiles if p.get("title") == title or p.get("name") == title]
+
+
+def remove_all_by_title(base_url: str, token: str, title: str) -> None:
+    for name in find_profile_names_by_title(base_url, token, title):
+        call_action(base_url, token, "RemoveUpgradeProfile", {"name": name})
 
 
 def create(base_url: str, token: str, profile: dict) -> None:
+    # Clear out any pre-existing profile(s) under this title first — see the
+    # module docstring on terraform_data's lack of real remote binding. This
+    # makes a destroy+recreate (or a first-time create that lands on top of
+    # orphans from a previous failed apply) self-healing instead of just
+    # adding yet another duplicate.
+    remove_all_by_title(base_url, token, profile["title"])
+
     params = {
         "title": profile["title"],
         "every": profile["every"],
@@ -109,8 +128,7 @@ def create(base_url: str, token: str, profile: dict) -> None:
 
 
 def remove(base_url: str, token: str, profile: dict) -> None:
-    name = find_profile_name_by_title(base_url, token, profile["title"])
-    call_action(base_url, token, "RemoveUpgradeProfile", {"name": name})
+    remove_all_by_title(base_url, token, profile["title"])
 
 
 def main() -> int:
