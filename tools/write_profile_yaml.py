@@ -12,10 +12,49 @@ Reads every field as its own environment variable, named after the
 workflow_dispatch input (see those two workflow files for the exact list).
 """
 import os
+import re
 import sys
 from pathlib import Path
 
 import yaml
+
+# deploy-*.yml / reconcile-*.yml run on a self-hosted *Windows* runner, which
+# can't even check out a repo containing a filename with these characters —
+# actions/checkout's archive extraction fails outright ("Expected exactly
+# one directory inside archive") for the whole repo, not just this file, so
+# this is checked here rather than left for CI to catch later. The
+# create-*-profile.yml workflows themselves run on ubuntu-latest, where such
+# a filename writes and commits just fine, which is why this slipped through
+# once already (see the "Upgrade all | TEST" incident) — this isn't a
+# platform-specific OS check so much as "safe everywhere the repo is
+# checked out," which must include Windows.
+_WINDOWS_ILLEGAL_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_WINDOWS_RESERVED_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def validate_filename_stem(stem: str) -> None:
+    if _WINDOWS_ILLEGAL_CHARS.search(stem):
+        raise SystemExit(
+            f"ERROR: file_name {stem!r} contains a character that's illegal in a "
+            'Windows filename (< > : " / \\ | ? * or a control character) — the '
+            "deploy/reconcile workflows run on a self-hosted Windows runner and "
+            "can't check out a repo containing such a file. Pick a different file_name."
+        )
+    if stem.rstrip() != stem or stem.rstrip(".") != stem:
+        raise SystemExit(
+            f"ERROR: file_name {stem!r} has a trailing space or dot, which Windows "
+            "silently strips from filenames — pick a different file_name."
+        )
+    if stem.split(".")[0].upper() in _WINDOWS_RESERVED_NAMES:
+        raise SystemExit(
+            f"ERROR: file_name {stem!r} is a reserved Windows device name — pick a "
+            "different file_name."
+        )
+
 
 DIRS = {
     "reboot": "reboot-profiles",
@@ -185,6 +224,7 @@ def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] not in DIRS:
         raise SystemExit("usage: write_profile_yaml.py reboot|upgrade <file-stem>")
     kind, stem = sys.argv[1], sys.argv[2]
+    validate_filename_stem(stem)
     path = Path(DIRS[kind]) / f"{stem}.yaml"
 
     profile = BUILDERS[kind](os.environ, path)
