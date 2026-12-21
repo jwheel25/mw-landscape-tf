@@ -68,6 +68,42 @@ jobs:
           SCRIPT_TITLE_PREFIX: "DEV-"
         run: py tools/upgrade_profiles_manifest.py
 
+      # Generates terraform/.generated/usg_profiles.json from
+      # usg-profiles/ — see tools/usg_profiles_manifest.py
+      # and usg-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from usg-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "DEV-"
+        run: py tools/usg_profiles_manifest.py
+
+      # Generates terraform/.generated/package_profiles.json from
+      # package-profiles/ — see tools/package_profiles_manifest.py
+      # and package-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from package-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "DEV-"
+        run: py tools/package_profiles_manifest.py
+
+      # Generates terraform/.generated/removal_profiles.json from
+      # removal-profiles/ — see tools/removal_profiles_manifest.py
+      # and removal-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from removal-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "DEV-"
+        run: py tools/removal_profiles_manifest.py
+
+      # Generates terraform/.generated/wsl_profiles.json from
+      # wsl-profiles/ — see tools/wsl_profiles_manifest.py
+      # and wsl-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from wsl-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "DEV-"
+        run: py tools/wsl_profiles_manifest.py
+
       # terraform_wrapper: false — the default wrapper is a bash script,
       # and this runner has no bash on PATH (see the "Commit updated
       # state" step's comment below); without this, invoking `terraform`

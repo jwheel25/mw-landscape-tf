@@ -1,0 +1,94 @@
+name: Create or edit WSL profile
+
+# Lets a wsl-profiles/*.yaml file be written through a form instead of
+# hand-editing YAML. Re-running with the same file_name and a full set of
+# desired fields edits that profile — this always (re)writes the complete
+# file, it never patches just the fields you filled in. The PR this opens
+# still goes through the normal plan/apply review, same as a hand-written
+# YAML change would.
+on:
+  workflow_dispatch:
+    inputs:
+      file_name:
+        description: "File name under wsl-profiles/ (no .yaml) — reuse an existing name to edit that profile"
+        required: true
+      title:
+        description: "Profile title, shown in the Landscape UI"
+        required: true
+      description:
+        description: "Profile description"
+        required: true
+      image_name:
+        description: "WSL image name, e.g. Ubuntu-24.04 — create-only, see wsl-profiles/README.md"
+        required: true
+      image_source:
+        description: "Optional rootfs URL/path — create-only"
+        required: false
+      cloud_init_contents:
+        description: "Optional base64 cloud-init contents — create-only"
+        required: false
+      only_landscape_created:
+        description: "Only allow Landscape-created instances"
+        required: false
+        type: boolean
+        default: false
+      all_computers:
+        description: "Target all computers"
+        required: false
+        type: boolean
+        default: false
+      tags:
+        description: "Comma-separated tags to target instead of all_computers"
+        required: false
+      access_group:
+        description: "Access group"
+        required: false
+        default: "global"
+      enabled:
+        description: "Enabled (uncheck to write the file but exclude it from the next apply)"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  write-profile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Write wsl-profiles/${{ inputs.file_name }}.yaml
+        env:
+          TITLE: ${{ inputs.title }}
+          DESCRIPTION: ${{ inputs.description }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          IMAGE_SOURCE: ${{ inputs.image_source }}
+          CLOUD_INIT_CONTENTS: ${{ inputs.cloud_init_contents }}
+          ONLY_LANDSCAPE_CREATED: ${{ inputs.only_landscape_created }}
+          ALL_COMPUTERS: ${{ inputs.all_computers }}
+          TAGS: ${{ inputs.tags }}
+          ACCESS_GROUP: ${{ inputs.access_group }}
+          ENABLED: ${{ inputs.enabled }}
+        run: python3 tools/write_profile_yaml.py wsl "${{ inputs.file_name }}"
+
+      - name: Open PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: wsl-profile/${{ inputs.file_name }}
+          base: develop
+          commit-message: "Create or edit WSL profile: ${{ inputs.title }}"
+          title: "Create or edit WSL profile: ${{ inputs.title }}"
+          body: |
+            Opened by the "Create or edit WSL profile" workflow (manual trigger).
+
+            File: `wsl-profiles/${{ inputs.file_name }}.yaml`
+          add-paths: wsl-profiles/${{ inputs.file_name }}.yaml

@@ -1,0 +1,66 @@
+name: Create or edit removal profile
+
+# Lets a removal-profiles/*.yaml file be written through a form instead of
+# hand-editing YAML. Re-running with the same file_name and a full set of
+# desired fields edits that profile — this always (re)writes the complete
+# file, it never patches just the fields you filled in. The PR this opens
+# still goes through the normal plan/apply review, same as a hand-written
+# YAML change would.
+on:
+  workflow_dispatch:
+    inputs:
+      file_name:
+        description: "File name under removal-profiles/ (no .yaml) — reuse an existing name to edit that profile"
+        required: true
+      title:
+        description: "Profile title, shown in the Landscape UI"
+        required: true
+      days_without_exchange:
+        description: "Deregister computers in access_group after this many days without contact (1-3650)"
+        required: true
+      access_group:
+        description: "Access group this profile applies to (every computer in it, no other targeting)"
+        required: false
+        default: "global"
+      enabled:
+        description: "Enabled (uncheck to write the file but exclude it from the next apply)"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  write-profile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Write removal-profiles/${{ inputs.file_name }}.yaml
+        env:
+          TITLE: ${{ inputs.title }}
+          DAYS_WITHOUT_EXCHANGE: ${{ inputs.days_without_exchange }}
+          ACCESS_GROUP: ${{ inputs.access_group }}
+          ENABLED: ${{ inputs.enabled }}
+        run: python3 tools/write_profile_yaml.py removal "${{ inputs.file_name }}"
+
+      - name: Open PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: removal-profile/${{ inputs.file_name }}
+          base: develop
+          commit-message: "Create or edit removal profile: ${{ inputs.title }}"
+          title: "Create or edit removal profile: ${{ inputs.title }}"
+          body: |
+            Opened by the "Create or edit removal profile" workflow (manual trigger).
+
+            File: `removal-profiles/${{ inputs.file_name }}.yaml`
+          add-paths: removal-profiles/${{ inputs.file_name }}.yaml
