@@ -68,6 +68,15 @@ jobs:
           SCRIPT_TITLE_PREFIX: "TEST-"
         run: py tools/upgrade_profiles_manifest.py
 
+      # Generates terraform/.generated/usg_profiles.json from
+      # usg-profiles/ — see tools/usg_profiles_manifest.py
+      # and usg-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from usg-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "TEST-"
+        run: py tools/usg_profiles_manifest.py
+
       # Generates terraform/.generated/package_profiles.json from
       # package-profiles/ — see tools/package_profiles_manifest.py
       # and package-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as

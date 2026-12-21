@@ -64,6 +64,13 @@ jobs:
       - name: Generate Terraform manifest from upgrade-profiles/
         run: py tools/upgrade_profiles_manifest.py
 
+      # Generates terraform/.generated/usg_profiles.json from
+      # usg-profiles/ — see tools/usg_profiles_manifest.py
+      # and usg-profiles/README.md. No SCRIPT_TITLE_PREFIX here, same as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from usg-profiles/
+        run: py tools/usg_profiles_manifest.py
+
       # Generates terraform/.generated/package_profiles.json from
       # package-profiles/ — see tools/package_profiles_manifest.py
       # and package-profiles/README.md. No SCRIPT_TITLE_PREFIX here, same as

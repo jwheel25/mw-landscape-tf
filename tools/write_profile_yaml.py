@@ -23,6 +23,7 @@ DIRS = {
     "wsl": "wsl-profiles",
     "removal": "removal-profiles",
     "package": "package-profiles",
+    "usg": "usg-profiles",
 }
 
 
@@ -145,12 +146,38 @@ def build_package_profile(env: dict, path) -> dict:
     return profile
 
 
+def build_usg_profile(env: dict, path) -> dict:
+    profile = {
+        "title": require(env, "TITLE", path),
+        "benchmark": require(env, "BENCHMARK", path),
+        "mode": require(env, "MODE", path),
+        "schedule": require(env, "SCHEDULE", path),
+        "start_date": require(env, "START_DATE", path),
+    }
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("ALL_COMPUTERS", "").lower() == "true":
+        profile["all_computers"] = True
+    if env.get("TAGS", "").strip():
+        profile["tags"] = split_list(env["TAGS"])
+    if env.get("RESTART_DELIVER_DELAY", "").strip():
+        profile["restart_deliver_delay"] = int(env["RESTART_DELIVER_DELAY"])
+    if env.get("RESTART_DELIVER_DELAY_WINDOW", "").strip():
+        profile["restart_deliver_delay_window"] = int(env["RESTART_DELIVER_DELAY_WINDOW"])
+    if env.get("TAILORING_FILE", "").strip():
+        profile["tailoring_file"] = env["TAILORING_FILE"]
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
 BUILDERS = {
     "reboot": build_reboot_profile,
     "upgrade": build_upgrade_profile,
     "wsl": build_wsl_profile,
     "removal": build_removal_profile,
     "package": build_package_profile,
+    "usg": build_usg_profile,
 }
 
 

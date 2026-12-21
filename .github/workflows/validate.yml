@@ -69,6 +69,11 @@ jobs:
       - name: Generate Terraform manifest from upgrade-profiles/
         run: python3 tools/upgrade_profiles_manifest.py
 
+      # Same reason again — usg_profiles.tf reads
+      # terraform/.generated/usg_profiles.json via file().
+      - name: Generate Terraform manifest from usg-profiles/
+        run: python3 tools/usg_profiles_manifest.py
+
       # Same reason again — package_profiles.tf reads
       # terraform/.generated/package_profiles.json via file().
       - name: Generate Terraform manifest from package-profiles/
