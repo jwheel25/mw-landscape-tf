@@ -65,6 +65,15 @@ jobs:
           SCRIPT_TITLE_PREFIX: "TEST-"
         run: py tools/upgrade_profiles_manifest.py
 
+      # Generates terraform/.generated/wsl_profiles.json from
+      # wsl-profiles/ — see tools/wsl_profiles_manifest.py
+      # and wsl-profiles/README.md. Reuses the same SCRIPT_TITLE_PREFIX as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from wsl-profiles/
+        env:
+          SCRIPT_TITLE_PREFIX: "TEST-"
+        run: py tools/wsl_profiles_manifest.py
+
       # terraform_wrapper: false — the default wrapper is a bash script,
       # and this runner has no bash on PATH (see the "Commit updated
       # state" step's comment below); without this, invoking `terraform`

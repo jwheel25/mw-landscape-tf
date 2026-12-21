@@ -69,6 +69,11 @@ jobs:
       - name: Generate Terraform manifest from upgrade-profiles/
         run: python3 tools/upgrade_profiles_manifest.py
 
+      # Same reason again — wsl_profiles.tf reads
+      # terraform/.generated/wsl_profiles.json via file().
+      - name: Generate Terraform manifest from wsl-profiles/
+        run: python3 tools/wsl_profiles_manifest.py
+
       - uses: hashicorp/setup-terraform@v3
 
       - name: Terraform fmt

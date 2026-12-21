@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-DIRS = {"reboot": "reboot-profiles", "upgrade": "upgrade-profiles"}
+DIRS = {"reboot": "reboot-profiles", "upgrade": "upgrade-profiles", "wsl": "wsl-profiles"}
 
 
 def split_list(value: str) -> list:
@@ -86,7 +86,30 @@ def build_upgrade_profile(env: dict, path) -> dict:
     return profile
 
 
-BUILDERS = {"reboot": build_reboot_profile, "upgrade": build_upgrade_profile}
+def build_wsl_profile(env: dict, path) -> dict:
+    profile = {
+        "title": require(env, "TITLE", path),
+        "description": require(env, "DESCRIPTION", path),
+        "image_name": require(env, "IMAGE_NAME", path),
+    }
+    if env.get("IMAGE_SOURCE", "").strip():
+        profile["image_source"] = env["IMAGE_SOURCE"].strip()
+    if env.get("CLOUD_INIT_CONTENTS", "").strip():
+        profile["cloud_init_contents"] = env["CLOUD_INIT_CONTENTS"].strip()
+    if env.get("ONLY_LANDSCAPE_CREATED", "").lower() == "true":
+        profile["only_landscape_created"] = True
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("ALL_COMPUTERS", "").lower() == "true":
+        profile["all_computers"] = True
+    if env.get("TAGS", "").strip():
+        profile["tags"] = split_list(env["TAGS"])
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
+BUILDERS = {"reboot": build_reboot_profile, "upgrade": build_upgrade_profile, "wsl": build_wsl_profile}
 
 
 def main() -> int:
