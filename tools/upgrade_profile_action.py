@@ -37,6 +37,14 @@ persisted from create), so it can't know the server-assigned name locally
 either — it looks the profile up by title via GetUpgradeProfiles instead,
 and uses the name from that match.
 
+Because terraform_data has no real binding to the Landscape-side object it
+created, earlier bugs in this script (before the name-parameter and
+lookup fixes above) left orphaned duplicate profiles behind under the same
+title with no way for Terraform to know they existed. remove() now deletes
+every profile matching the title, not just the first match, so the next
+destroy/replace cleans up any such leftovers instead of picking one
+arbitrarily and leaving the rest.
+
 Usage: py tools/upgrade_profile_action.py create|remove
 Reads the profile as JSON from the UPGRADE_PROFILE_JSON env var. Auth comes
 from TF_VAR_landscape_base_url / TF_VAR_landscape_token — not passed
@@ -71,12 +79,12 @@ def call_action(base_url: str, token: str, action: str, params: dict) -> dict:
         raise SystemExit(f"ERROR: {action} failed ({e.code}): {e.read().decode(errors='replace')}")
 
 
-def find_profile_name_by_title(base_url: str, token: str, title: str) -> str:
+def find_profile_names_by_title(base_url: str, token: str, title: str) -> "list[str]":
     profiles = call_action(base_url, token, "GetUpgradeProfiles", {})
-    for p in profiles:
-        if p.get("title") == title or p.get("name") == title:
-            return p["name"]
-    raise SystemExit(f"ERROR: no upgrade profile found with title {title!r} via GetUpgradeProfiles")
+    names = [p["name"] for p in profiles if p.get("title") == title or p.get("name") == title]
+    if not names:
+        raise SystemExit(f"ERROR: no upgrade profile found with title {title!r} via GetUpgradeProfiles")
+    return names
 
 
 def create(base_url: str, token: str, profile: dict) -> None:
@@ -109,8 +117,9 @@ def create(base_url: str, token: str, profile: dict) -> None:
 
 
 def remove(base_url: str, token: str, profile: dict) -> None:
-    name = find_profile_name_by_title(base_url, token, profile["title"])
-    call_action(base_url, token, "RemoveUpgradeProfile", {"name": name})
+    names = find_profile_names_by_title(base_url, token, profile["title"])
+    for name in names:
+        call_action(base_url, token, "RemoveUpgradeProfile", {"name": name})
 
 
 def main() -> int:
