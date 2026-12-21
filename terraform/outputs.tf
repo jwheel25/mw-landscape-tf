@@ -22,3 +22,8 @@ output "removal_profile_titles" {
   description = "Removal profiles Terraform currently manages, by title — terraform_data has no Landscape-side id to show, since this isn't a real provider resource; see terraform/removal_profiles.tf."
   value       = keys(local.removal_profiles)
 }
+
+output "package_profile_titles" {
+  description = "Package profiles Terraform currently manages, by title — terraform_data has no Landscape-side id to show, since this isn't a real provider resource; see terraform/package_profiles.tf."
+  value       = keys(local.package_profiles)
+}

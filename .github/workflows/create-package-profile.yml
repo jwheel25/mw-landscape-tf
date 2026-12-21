@@ -1,0 +1,80 @@
+name: Create or edit package profile
+
+# Lets a package-profiles/*.yaml file be written through a form instead of
+# hand-editing YAML. Re-running with the same file_name and a full set of
+# desired fields edits that profile — this always (re)writes the complete
+# file, it never patches just the fields you filled in. The PR this opens
+# still goes through the normal plan/apply review, same as a hand-written
+# YAML change would.
+on:
+  workflow_dispatch:
+    inputs:
+      file_name:
+        description: "File name under package-profiles/ (no .yaml) — reuse an existing name to edit that profile"
+        required: true
+      title:
+        description: "Profile title, shown in the Landscape UI"
+        required: true
+      description:
+        description: "Profile description"
+        required: true
+      constraints:
+        description: "Comma-separated constraints, e.g. \"depends openssl, conflicts openssl < 3.0.2-0ubuntu1.10\""
+        required: false
+      all_computers:
+        description: "Target all computers"
+        required: false
+        type: boolean
+        default: false
+      tags:
+        description: "Comma-separated tags to target instead of all_computers"
+        required: false
+      access_group:
+        description: "Access group"
+        required: false
+        default: "global"
+      enabled:
+        description: "Enabled (uncheck to write the file but exclude it from the next apply)"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  write-profile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Write package-profiles/${{ inputs.file_name }}.yaml
+        env:
+          TITLE: ${{ inputs.title }}
+          DESCRIPTION: ${{ inputs.description }}
+          CONSTRAINTS: ${{ inputs.constraints }}
+          ALL_COMPUTERS: ${{ inputs.all_computers }}
+          TAGS: ${{ inputs.tags }}
+          ACCESS_GROUP: ${{ inputs.access_group }}
+          ENABLED: ${{ inputs.enabled }}
+        run: python3 tools/write_profile_yaml.py package "${{ inputs.file_name }}"
+
+      - name: Open PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: package-profile/${{ inputs.file_name }}
+          base: develop
+          commit-message: "Create or edit package profile: ${{ inputs.title }}"
+          title: "Create or edit package profile: ${{ inputs.title }}"
+          body: |
+            Opened by the "Create or edit package profile" workflow (manual trigger).
+
+            File: `package-profiles/${{ inputs.file_name }}.yaml`
+          add-paths: package-profiles/${{ inputs.file_name }}.yaml

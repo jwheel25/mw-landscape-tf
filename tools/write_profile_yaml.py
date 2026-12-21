@@ -22,6 +22,7 @@ DIRS = {
     "upgrade": "upgrade-profiles",
     "wsl": "wsl-profiles",
     "removal": "removal-profiles",
+    "package": "package-profiles",
 }
 
 
@@ -126,11 +127,30 @@ def build_removal_profile(env: dict, path) -> dict:
     return profile
 
 
+def build_package_profile(env: dict, path) -> dict:
+    profile = {
+        "title": require(env, "TITLE", path),
+        "description": require(env, "DESCRIPTION", path),
+    }
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("CONSTRAINTS", "").strip():
+        profile["constraints"] = split_list(env["CONSTRAINTS"])
+    if env.get("ALL_COMPUTERS", "").lower() == "true":
+        profile["all_computers"] = True
+    if env.get("TAGS", "").strip():
+        profile["tags"] = split_list(env["TAGS"])
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
 BUILDERS = {
     "reboot": build_reboot_profile,
     "upgrade": build_upgrade_profile,
     "wsl": build_wsl_profile,
     "removal": build_removal_profile,
+    "package": build_package_profile,
 }
 
 
