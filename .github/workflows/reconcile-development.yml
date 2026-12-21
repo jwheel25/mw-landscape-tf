@@ -13,7 +13,20 @@ on:
   # schedule: block below to resume.
   # schedule:
   #   - cron: "*/30 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      replace_target:
+        description: >-
+          Optional Terraform resource address to force-replace this run,
+          e.g. terraform_data.upgrade_profile["DEV-Upgrades | Security
+          Only"] — use this to clean up orphaned duplicate profiles
+          (terraform_data has no real binding to the remote object, so a
+          failed/retried apply can leave extras that a normal apply won't
+          touch) without deleting anything by hand in the Landscape UI.
+          create()/remove() in the relevant tools/*_profile_action.py
+          delete every match for the title, so the replace leaves exactly
+          one. Leave blank for a normal apply.
+        required: false
 
 jobs:
   reconcile-development:
@@ -201,6 +214,7 @@ jobs:
           TF_VAR_landscape_token: ${{ steps.landscape_token.outputs.token }}
           SHIM_PORT: "8765"
           GODEBUG: http2client=0
+          REPLACE_TARGET: ${{ inputs.replace_target }}
         run: |
           $proc = Start-Process -FilePath "py" -ArgumentList "tools/legacy_action_shim.py" -PassThru -WindowStyle Hidden -RedirectStandardOutput "shim-stdout.log" -RedirectStandardError "shim-stderr.log"
           $ready = $false
@@ -225,7 +239,11 @@ jobs:
           $env:LANDSCAPE_BASE_URL = "http://127.0.0.1:8765"
           try {
             Push-Location terraform
-            terraform apply -auto-approve -parallelism=1
+            $applyArgs = @("apply", "-auto-approve", "-parallelism=1")
+            if ($env:REPLACE_TARGET) {
+              $applyArgs += "-replace=$env:REPLACE_TARGET"
+            }
+            terraform @applyArgs
             $applyExit = $LASTEXITCODE
           } finally {
             Pop-Location

@@ -9,9 +9,17 @@ name: Create or edit removal profile
 on:
   workflow_dispatch:
     inputs:
+      existing_profile:
+        description: "Edit an existing profile instead of creating a new one (overrides file_name). Options are kept in sync automatically by tools/sync_profile_dropdowns.py — run it after adding/removing/renaming a removal-profiles/*.yaml file."
+        required: false
+        type: choice
+        options:
+          # BEGIN GENERATED PROFILE LIST - do not edit manually, run tools/sync_profile_dropdowns.py
+          - "(new profile)"
+          # END GENERATED PROFILE LIST
       file_name:
-        description: "File name under removal-profiles/ (no .yaml) — reuse an existing name to edit that profile"
-        required: true
+        description: "File name under removal-profiles/ (no .yaml) — only used when existing_profile is \"(new profile)\""
+        required: false
       title:
         description: "Profile title, shown in the Landscape UI"
         required: true
@@ -44,23 +52,53 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml
 
-      - name: Write removal-profiles/${{ inputs.file_name }}.yaml
+      - name: Resolve file name
+        id: resolve
+        run: |
+          existing="${{ inputs.existing_profile }}"
+          if [ -n "$existing" ] && [ "$existing" != "(new profile)" ]; then
+            name="$existing"
+          else
+            name="${{ inputs.file_name }}"
+          fi
+          if [ -z "$name" ]; then
+            echo "::error::Select an existing_profile to edit, or provide a file_name to create a new profile."
+            exit 1
+          fi
+          echo "file_name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Write removal-profiles/${{ steps.resolve.outputs.file_name }}.yaml
         env:
           TITLE: ${{ inputs.title }}
           DAYS_WITHOUT_EXCHANGE: ${{ inputs.days_without_exchange }}
           ACCESS_GROUP: ${{ inputs.access_group }}
           ENABLED: ${{ inputs.enabled }}
-        run: python3 tools/write_profile_yaml.py removal "${{ inputs.file_name }}"
+        run: python3 tools/write_profile_yaml.py removal "${{ steps.resolve.outputs.file_name }}"
+
+      # file_name is free text and may contain spaces/punctuation that are
+      # fine in a filename but not in a git ref (e.g. "Upgrade profile | TEST"
+      # is a valid .yaml filename but an invalid branch name) — slugify it
+      # separately for the branch, while the file itself keeps the literal
+      # file_name the user typed.
+      - name: Compute branch slug
+        id: slug
+        run: |
+          slug=$(python3 -c "import re,sys; print(re.sub(r'[^a-zA-Z0-9._-]+', '-', sys.argv[1]).strip('-').lower())" "${{ steps.resolve.outputs.file_name }}")
+          if [ -z "$slug" ]; then
+            echo "::error::file_name '${{ steps.resolve.outputs.file_name }}' has no valid branch-name characters (letters/digits/.-_) once slugified — pick a different file_name."
+            exit 1
+          fi
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
 
       - name: Open PR
         uses: peter-evans/create-pull-request@v6
         with:
-          branch: removal-profile/${{ inputs.file_name }}
+          branch: removal-profile/${{ steps.slug.outputs.slug }}
           base: develop
           commit-message: "Create or edit removal profile: ${{ inputs.title }}"
           title: "Create or edit removal profile: ${{ inputs.title }}"
           body: |
             Opened by the "Create or edit removal profile" workflow (manual trigger).
 
-            File: `removal-profiles/${{ inputs.file_name }}.yaml`
-          add-paths: removal-profiles/${{ inputs.file_name }}.yaml
+            File: `removal-profiles/${{ steps.resolve.outputs.file_name }}.yaml`
+          add-paths: removal-profiles/${{ steps.resolve.outputs.file_name }}.yaml
