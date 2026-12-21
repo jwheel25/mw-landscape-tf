@@ -80,10 +80,25 @@ jobs:
           ENABLED: ${{ inputs.enabled }}
         run: python3 tools/write_profile_yaml.py wsl "${{ inputs.file_name }}"
 
+      # file_name is free text and may contain spaces/punctuation that are
+      # fine in a filename but not in a git ref (e.g. "Upgrade profile | TEST"
+      # is a valid .yaml filename but an invalid branch name) — slugify it
+      # separately for the branch, while the file itself keeps the literal
+      # file_name the user typed.
+      - name: Compute branch slug
+        id: slug
+        run: |
+          slug=$(python3 -c "import re,sys; print(re.sub(r'[^a-zA-Z0-9._-]+', '-', sys.argv[1]).strip('-').lower())" "${{ inputs.file_name }}")
+          if [ -z "$slug" ]; then
+            echo "::error::file_name '${{ inputs.file_name }}' has no valid branch-name characters (letters/digits/.-_) once slugified — pick a different file_name."
+            exit 1
+          fi
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
       - name: Open PR
         uses: peter-evans/create-pull-request@v6
         with:
-          branch: wsl-profile/${{ inputs.file_name }}
+          branch: wsl-profile/${{ steps.slug.outputs.slug }}
           base: develop
           commit-message: "Create or edit WSL profile: ${{ inputs.title }}"
           title: "Create or edit WSL profile: ${{ inputs.title }}"
