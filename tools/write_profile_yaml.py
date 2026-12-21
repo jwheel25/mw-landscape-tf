@@ -17,7 +17,12 @@ from pathlib import Path
 
 import yaml
 
-DIRS = {"reboot": "reboot-profiles", "upgrade": "upgrade-profiles", "wsl": "wsl-profiles"}
+DIRS = {
+    "reboot": "reboot-profiles",
+    "upgrade": "upgrade-profiles",
+    "wsl": "wsl-profiles",
+    "removal": "removal-profiles",
+}
 
 
 def split_list(value: str) -> list:
@@ -109,7 +114,24 @@ def build_wsl_profile(env: dict, path) -> dict:
     return profile
 
 
-BUILDERS = {"reboot": build_reboot_profile, "upgrade": build_upgrade_profile, "wsl": build_wsl_profile}
+def build_removal_profile(env: dict, path) -> dict:
+    profile = {
+        "title": require(env, "TITLE", path),
+        "days_without_exchange": int(require(env, "DAYS_WITHOUT_EXCHANGE", path)),
+    }
+    if env.get("ACCESS_GROUP", "").strip():
+        profile["access_group"] = env["ACCESS_GROUP"].strip()
+    if env.get("ENABLED", "true").lower() == "false":
+        profile["enabled"] = False
+    return profile
+
+
+BUILDERS = {
+    "reboot": build_reboot_profile,
+    "upgrade": build_upgrade_profile,
+    "wsl": build_wsl_profile,
+    "removal": build_removal_profile,
+}
 
 
 def main() -> int:

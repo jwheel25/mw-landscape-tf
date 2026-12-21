@@ -58,6 +58,13 @@ jobs:
       - name: Generate Terraform manifest from upgrade-profiles/
         run: py tools/upgrade_profiles_manifest.py
 
+      # Generates terraform/.generated/removal_profiles.json from
+      # removal-profiles/ — see tools/removal_profiles_manifest.py
+      # and removal-profiles/README.md. No SCRIPT_TITLE_PREFIX here, same as
+      # the other manifest steps above.
+      - name: Generate Terraform manifest from removal-profiles/
+        run: py tools/removal_profiles_manifest.py
+
       # Generates terraform/.generated/wsl_profiles.json from
       # wsl-profiles/ — see tools/wsl_profiles_manifest.py
       # and wsl-profiles/README.md. No SCRIPT_TITLE_PREFIX here, same as
