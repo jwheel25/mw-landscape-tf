@@ -1,0 +1,14 @@
+title: Upgrade all | TEST
+every: week
+at_hour: 11
+upgrade_type: all
+on_days:
+- mo
+- we
+- fr
+at_minute: 0
+deliver_within: 1
+deliver_delay_window: 0
+access_group: global
+all_computers: true
+enabled: false
