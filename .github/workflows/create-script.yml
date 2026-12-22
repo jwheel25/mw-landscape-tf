@@ -23,11 +23,27 @@ name: Create or edit script
 #      <file_name>.<ext> for an attachment), then pick that branch from
 #      the "Use workflow from" ref picker above the inputs when you run
 #      this workflow, and leave code/code_url/attachment_url blank — the
-#      workflow finds the file already sitting in that branch's checkout
-#      and leaves it as-is.
+#      workflow finds the file already sitting in that branch's checkout.
+#      If it was uploaded under some other name, tools/write_script_files.py
+#      renames it to match this script (<file_name>.sh, or <file_name>.<ext>
+#      for the attachment) rather than erroring, as long as there's exactly
+#      one unclaimed script-looking file (starts with a shebang) and/or one
+#      unclaimed non-script file sitting in that category folder.
+# The read_me_first input below isn't a real field — it exists purely so
+# this summary is visible at the very top of the "Run workflow" popup,
+# since GitHub doesn't render this comment block there.
 on:
   workflow_dispatch:
     inputs:
+      read_me_first:
+        description: >-
+          Not a real input, just read this: for the script body and any attachment, you
+          can (1) paste it into code, (2) give a URL in code_url/attachment_url, or
+          (3) upload the actual file via GitHub's "Add file -> Upload files" on a
+          branch, then pick that branch above in "Use workflow from" and leave
+          code/code_url/attachment_url blank. A file uploaded with the wrong name gets
+          auto-renamed to match this script.
+        required: false
       existing_script:
         description: "Edit an existing script instead of creating a new one (overrides category/file_name). Options are kept in sync automatically by tools/sync_profile_dropdowns.py — run it after adding/removing/renaming a scripts/*/*.sh file."
         required: false

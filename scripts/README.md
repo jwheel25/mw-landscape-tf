@@ -45,6 +45,38 @@ enabled: true                      # set to false to skip deployment without del
 The script file itself must start with a shebang (`#!/bin/bash`,
 `#!/usr/bin/env python3`, etc.) — Landscape uses it to pick the interpreter.
 
+## Creating or editing a script through the form
+
+The "Create or edit script" GitHub Actions workflow
+(`.github/workflows/create-script.yml`) lets you write a script's `.sh` +
+`.meta.yaml` (and an optional attachment) without hand-editing files, and
+opens a PR with the result. It has an `existing_script` dropdown (kept in
+sync automatically — see `tools/sync_profile_dropdowns.py`) to edit a
+script already in the repo instead of creating a new one.
+
+GitHub's "Run workflow" popup has no real file-upload control, so the
+script body and attachment each support three ways in instead:
+
+1. **Paste it** into the `code` input (text only, so this applies to the
+   script itself, not a binary attachment).
+2. **Give a URL** to download it from (`code_url` / `attachment_url`), e.g.
+   a raw GitHub link or a release asset.
+3. **Upload the real file.** Use GitHub's own browser upload — "Add file →
+   Upload files" (or drag-and-drop) on a branch — to put the actual `.sh`
+   or `.tar.gz`/`.zip` file at `scripts/<category>/` on that branch, then
+   pick that branch from the **"Use workflow from"** ref picker above the
+   form's inputs when you run the workflow, leaving `code`/`code_url`/
+   `attachment_url` blank. No base64 anywhere — that only ever happens
+   automatically at apply time, for Terraform's string-only attachment
+   content (see "Attaching installer files" below).
+
+If the uploaded file wasn't named to match the script (e.g. you uploaded
+`chrome-install.sh` while creating `install-chrome`), the workflow renames
+it for you rather than erroring — as long as there's no more than one
+unclaimed file that looks like a script (starts with a shebang) and no
+more than one unclaimed file that doesn't, sitting in that category
+folder.
+
 ## How deployment works
 
 - `tools/validate_scripts.py` runs on every pull request and checks: correct
