@@ -8,12 +8,23 @@ name: Create or edit script
 # in. The PR this opens still goes through the normal
 # plan/apply review, same as a hand-written change would.
 #
-# GitHub Actions workflow_dispatch has no real file-upload input, so "code"
-# and "attachment" each offer two ways in instead: paste the content
-# directly into the form, or give a URL to fetch it from (code_url /
-# attachment_url) — e.g. a raw GitHub link to a .sh file, or a release
-# asset for a .tar.gz/.zip installer. Small attachments can also be pasted
-# as base64 (attachment_base64) when there's no URL to fetch from.
+# GitHub Actions workflow_dispatch has no real file-upload input in the "Run
+# workflow" popup itself, so the script body and the optional attachment
+# each support three ways in, none of which involve hand-base64ing anything
+# (terraform_manifest.py base64-encodes attachment content at apply time,
+# which is the only place that needs to happen):
+#   1. Paste the script body into `code` (text only, so this only applies
+#      to the script itself, not a binary attachment).
+#   2. Give a URL to download it from (`code_url` / `attachment_url`),
+#      e.g. a raw GitHub link or a release asset.
+#   3. Upload the real file via GitHub's own browser upload: push it (or
+#      drag-and-drop it via the GitHub web UI's "Add file" button) to a
+#      branch at the exact path scripts/<category>/<file_name>.sh (or
+#      <file_name>.<ext> for an attachment), then pick that branch from
+#      the "Use workflow from" ref picker above the inputs when you run
+#      this workflow, and leave code/code_url/attachment_url blank — the
+#      workflow finds the file already sitting in that branch's checkout
+#      and leaves it as-is.
 on:
   workflow_dispatch:
     inputs:
@@ -62,19 +73,16 @@ on:
         type: boolean
         default: true
       code:
-        description: "Paste the full script body here (must start with a shebang, e.g. #!/bin/bash) — leave blank if using code_url instead"
+        description: "Paste the full script body here (must start with a shebang, e.g. #!/bin/bash). Leave blank if using code_url, or if you already uploaded the .sh file to this branch (pick it above in \"Use workflow from\")."
         required: false
       code_url:
-        description: "URL to download the script body from instead of pasting it — leave blank if using code instead"
-        required: false
-      attachment_file_name:
-        description: "Attachment file name including extension, e.g. install-chrome.tar.gz (must start with the script's file name) — required only if attaching a file"
+        description: "URL to download the script body from instead of pasting it. Leave blank if using code, or if the .sh file is already on this branch."
         required: false
       attachment_url:
-        description: "URL to download the attachment from (e.g. a release asset) — leave blank if using attachment_base64, or if there's no attachment"
+        description: "URL to download an attachment (tar.gz/zip/etc.) from, e.g. a release asset. Leave blank if there's no attachment, or if you already uploaded it to this branch next to the script."
         required: false
-      attachment_base64:
-        description: "Base64-encoded attachment content, for small files with no URL to fetch from — leave blank if using attachment_url, or if there's no attachment"
+      attachment_file_name:
+        description: "Attachment file name including extension, e.g. install-chrome.tar.gz (must start with the script's file name) — only used (and required) together with attachment_url, to name the downloaded file"
         required: false
 
 jobs:
@@ -112,27 +120,14 @@ jobs:
           code="${{ inputs.code }}"
           code_url="${{ inputs.code_url }}"
           if [ -n "$code" ] && [ -n "$code_url" ]; then
-            echo "::error::Provide code or code_url, not both."
-            exit 1
-          fi
-          if [ -z "$code" ] && [ -z "$code_url" ]; then
-            echo "::error::Provide the script body via code or code_url."
+            echo "::error::Provide code or code_url, not both (leave both blank if the .sh file is already uploaded to this branch)."
             exit 1
           fi
 
           attachment_name="${{ inputs.attachment_file_name }}"
           attachment_url="${{ inputs.attachment_url }}"
-          attachment_b64="${{ inputs.attachment_base64 }}"
-          if [ -n "$attachment_url" ] && [ -n "$attachment_b64" ]; then
-            echo "::error::Provide attachment_url or attachment_base64, not both."
-            exit 1
-          fi
-          if { [ -n "$attachment_url" ] || [ -n "$attachment_b64" ]; } && [ -z "$attachment_name" ]; then
-            echo "::error::attachment_file_name is required when attachment_url or attachment_base64 is given."
-            exit 1
-          fi
-          if [ -n "$attachment_name" ] && [ -z "$attachment_url" ] && [ -z "$attachment_b64" ]; then
-            echo "::error::attachment_file_name was given but neither attachment_url nor attachment_base64 was."
+          if [ -n "$attachment_url" ] && [ -z "$attachment_name" ]; then
+            echo "::error::attachment_file_name is required when attachment_url is given."
             exit 1
           fi
 
@@ -146,15 +141,11 @@ jobs:
           curl -fsSL "${{ inputs.code_url }}" -o /tmp/create-script/code
           echo "CODE_FILE=/tmp/create-script/code" >> "$GITHUB_ENV"
 
-      - name: Fetch attachment
-        if: inputs.attachment_url != '' || inputs.attachment_base64 != ''
+      - name: Fetch attachment from attachment_url
+        if: inputs.attachment_url != ''
         run: |
           mkdir -p /tmp/create-script
-          if [ -n "${{ inputs.attachment_url }}" ]; then
-            curl -fsSL "${{ inputs.attachment_url }}" -o /tmp/create-script/attachment
-          else
-            printf '%s' "${{ inputs.attachment_base64 }}" | base64 --decode > /tmp/create-script/attachment
-          fi
+          curl -fsSL "${{ inputs.attachment_url }}" -o /tmp/create-script/attachment
           echo "ATTACHMENT_CONTENT_FILE=/tmp/create-script/attachment" >> "$GITHUB_ENV"
 
       - name: Write scripts/${{ steps.resolve.outputs.category }}/${{ steps.resolve.outputs.file_name }}
