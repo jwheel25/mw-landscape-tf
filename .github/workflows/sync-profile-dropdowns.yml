@@ -1,10 +1,11 @@
 name: Sync profile dropdowns
 
-# The create-*-profile.yml workflows have an existing_profile dropdown so you
-# can pick a profile to edit instead of retyping its file_name. GitHub Actions
-# workflow_dispatch choice inputs are static, so whenever a *-profiles/*.yaml
-# file is added, removed, or renamed on develop, this regenerates those
-# dropdowns and opens a PR with the update.
+# The create-*-profile.yml workflows have an existing_profile dropdown, and
+# create-script.yml has an existing_script dropdown, so you can pick one to
+# edit instead of retyping its file_name. GitHub Actions workflow_dispatch
+# choice inputs are static, so whenever a *-profiles/*.yaml file or a
+# scripts/*/*.meta.yaml file is added, removed, or renamed on develop, this
+# regenerates those dropdowns and opens a PR with the update.
 on:
   push:
     branches: [develop]
@@ -15,6 +16,7 @@ on:
       - "package-profiles/*.yaml"
       - "wsl-profiles/*.yaml"
       - "usg-profiles/*.yaml"
+      - "scripts/*/*.meta.yaml"
   workflow_dispatch: {}
 
 jobs:
@@ -41,7 +43,9 @@ jobs:
           commit-message: "Sync existing_profile dropdowns with current profile YAML files"
           title: "Sync existing_profile dropdowns with current profile YAML files"
           body: |
-            Automated update from the "Sync profile dropdowns" workflow, triggered by a change under one of the `*-profiles/` directories.
+            Automated update from the "Sync profile dropdowns" workflow, triggered by a change under one of the `*-profiles/` directories or `scripts/*/`.
 
             🤖 Generated with [Claude Code](https://claude.com/claude-code)
-          add-paths: .github/workflows/create-*-profile.yml
+          add-paths: |
+            .github/workflows/create-*-profile.yml
+            .github/workflows/create-script.yml
