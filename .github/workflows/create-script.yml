@@ -1,0 +1,201 @@
+name: Create or edit script
+
+# Lets a scripts/<category>/*.sh + *.meta.yaml pair (and, optionally, an
+# attachment file next to it) be written through a form instead of
+# hand-editing files directly. Re-running with the same existing_script and
+# a full set of desired fields edits that script — this always (re)writes
+# the complete .sh/.meta.yaml, it never patches just the fields you filled
+# in. The PR this opens still goes through the normal
+# plan/apply review, same as a hand-written change would.
+#
+# GitHub Actions workflow_dispatch has no real file-upload input, so "code"
+# and "attachment" each offer two ways in instead: paste the content
+# directly into the form, or give a URL to fetch it from (code_url /
+# attachment_url) — e.g. a raw GitHub link to a .sh file, or a release
+# asset for a .tar.gz/.zip installer. Small attachments can also be pasted
+# as base64 (attachment_base64) when there's no URL to fetch from.
+on:
+  workflow_dispatch:
+    inputs:
+      existing_script:
+        description: "Edit an existing script instead of creating a new one (overrides category/file_name). Options are kept in sync automatically by tools/sync_profile_dropdowns.py — run it after adding/removing/renaming a scripts/*/*.sh file."
+        required: false
+        type: choice
+        options:
+          # BEGIN GENERATED SCRIPT LIST - do not edit manually, run tools/sync_profile_dropdowns.py
+          - "(new script)"
+          - "install/install-absolute"
+          - "install/install-ms-edge"
+          - "install/install-ms-intune"
+          - "install/install-tenable"
+          - "install/install-warden"
+          - "maintenance/maintenance-clear-temp"
+          # END GENERATED SCRIPT LIST
+      category:
+        description: "Category folder under scripts/ — only used when existing_script is \"(new script)\""
+        required: false
+        type: choice
+        options: [enrollment, install, uninstall, config, maintenance]
+      file_name:
+        description: "File name under scripts/<category>/ (no extension, must start with '<category>-') — only used when existing_script is \"(new script)\""
+        required: false
+      title:
+        description: "Script title, shown in the Landscape UI (must be unique)"
+        required: true
+      description:
+        description: "Short description (not sent to Landscape, docs only)"
+        required: true
+      time_limit:
+        description: "Time limit in seconds"
+        required: true
+        default: "300"
+      username:
+        description: "User the script runs as on the client"
+        required: true
+        default: "root"
+      access_group:
+        description: "Access group (optional)"
+        required: false
+      enabled:
+        description: "Enabled (uncheck to write the files but exclude them from the next apply)"
+        required: false
+        type: boolean
+        default: true
+      code:
+        description: "Paste the full script body here (must start with a shebang, e.g. #!/bin/bash) — leave blank if using code_url instead"
+        required: false
+      code_url:
+        description: "URL to download the script body from instead of pasting it — leave blank if using code instead"
+        required: false
+      attachment_file_name:
+        description: "Attachment file name including extension, e.g. install-chrome.tar.gz (must start with the script's file name) — required only if attaching a file"
+        required: false
+      attachment_url:
+        description: "URL to download the attachment from (e.g. a release asset) — leave blank if using attachment_base64, or if there's no attachment"
+        required: false
+      attachment_base64:
+        description: "Base64-encoded attachment content, for small files with no URL to fetch from — leave blank if using attachment_url, or if there's no attachment"
+        required: false
+
+jobs:
+  write-script:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Resolve category and file name
+        id: resolve
+        run: |
+          existing="${{ inputs.existing_script }}"
+          if [ -n "$existing" ] && [ "$existing" != "(new script)" ]; then
+            category="${existing%%/*}"
+            name="${existing#*/}"
+          else
+            category="${{ inputs.category }}"
+            name="${{ inputs.file_name }}"
+          fi
+          if [ -z "$category" ] || [ -z "$name" ]; then
+            echo "::error::Select an existing_script to edit, or provide both category and file_name to create a new script."
+            exit 1
+          fi
+
+          code="${{ inputs.code }}"
+          code_url="${{ inputs.code_url }}"
+          if [ -n "$code" ] && [ -n "$code_url" ]; then
+            echo "::error::Provide code or code_url, not both."
+            exit 1
+          fi
+          if [ -z "$code" ] && [ -z "$code_url" ]; then
+            echo "::error::Provide the script body via code or code_url."
+            exit 1
+          fi
+
+          attachment_name="${{ inputs.attachment_file_name }}"
+          attachment_url="${{ inputs.attachment_url }}"
+          attachment_b64="${{ inputs.attachment_base64 }}"
+          if [ -n "$attachment_url" ] && [ -n "$attachment_b64" ]; then
+            echo "::error::Provide attachment_url or attachment_base64, not both."
+            exit 1
+          fi
+          if { [ -n "$attachment_url" ] || [ -n "$attachment_b64" ]; } && [ -z "$attachment_name" ]; then
+            echo "::error::attachment_file_name is required when attachment_url or attachment_base64 is given."
+            exit 1
+          fi
+          if [ -n "$attachment_name" ] && [ -z "$attachment_url" ] && [ -z "$attachment_b64" ]; then
+            echo "::error::attachment_file_name was given but neither attachment_url nor attachment_base64 was."
+            exit 1
+          fi
+
+          echo "category=$category" >> "$GITHUB_OUTPUT"
+          echo "file_name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch script body from code_url
+        if: inputs.code_url != ''
+        run: |
+          mkdir -p /tmp/create-script
+          curl -fsSL "${{ inputs.code_url }}" -o /tmp/create-script/code
+          echo "CODE_FILE=/tmp/create-script/code" >> "$GITHUB_ENV"
+
+      - name: Fetch attachment
+        if: inputs.attachment_url != '' || inputs.attachment_base64 != ''
+        run: |
+          mkdir -p /tmp/create-script
+          if [ -n "${{ inputs.attachment_url }}" ]; then
+            curl -fsSL "${{ inputs.attachment_url }}" -o /tmp/create-script/attachment
+          else
+            printf '%s' "${{ inputs.attachment_base64 }}" | base64 --decode > /tmp/create-script/attachment
+          fi
+          echo "ATTACHMENT_CONTENT_FILE=/tmp/create-script/attachment" >> "$GITHUB_ENV"
+
+      - name: Write scripts/${{ steps.resolve.outputs.category }}/${{ steps.resolve.outputs.file_name }}
+        env:
+          CODE: ${{ inputs.code }}
+          TITLE: ${{ inputs.title }}
+          DESCRIPTION: ${{ inputs.description }}
+          TIME_LIMIT: ${{ inputs.time_limit }}
+          SCRIPT_USERNAME: ${{ inputs.username }}
+          ACCESS_GROUP: ${{ inputs.access_group }}
+          ENABLED: ${{ inputs.enabled }}
+          ATTACHMENT_FILE_NAME: ${{ inputs.attachment_file_name }}
+        run: python3 tools/write_script_files.py "${{ steps.resolve.outputs.category }}" "${{ steps.resolve.outputs.file_name }}"
+
+      - name: Validate
+        run: python3 tools/validate_scripts.py
+
+      # file_name is free text and may contain characters that are fine in a
+      # filename but not in a git ref — slugify it separately for the
+      # branch, while the files themselves keep the literal file_name typed.
+      - name: Compute branch slug
+        id: slug
+        run: |
+          slug=$(python3 -c "import re,sys; print(re.sub(r'[^a-zA-Z0-9._-]+', '-', sys.argv[1]).strip('-').lower())" "${{ steps.resolve.outputs.file_name }}")
+          if [ -z "$slug" ]; then
+            echo "::error::file_name '${{ steps.resolve.outputs.file_name }}' has no valid branch-name characters (letters/digits/.-_) once slugified — pick a different file_name."
+            exit 1
+          fi
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
+      - name: Open PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: script/${{ steps.slug.outputs.slug }}
+          base: develop
+          commit-message: "Create or edit script: ${{ inputs.title }}"
+          title: "Create or edit script: ${{ inputs.title }}"
+          body: |
+            Opened by the "Create or edit script" workflow (manual trigger).
+
+            File: `scripts/${{ steps.resolve.outputs.category }}/${{ steps.resolve.outputs.file_name }}.sh`
+
+            🤖 Generated with [Claude Code](https://claude.com/claude-code)
+          add-paths: scripts/${{ steps.resolve.outputs.category }}/${{ steps.resolve.outputs.file_name }}.*
