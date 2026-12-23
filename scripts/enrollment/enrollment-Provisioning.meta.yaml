@@ -1,0 +1,5 @@
+title: Enrollment-Provisioning
+description: Installs all software except tenable
+time_limit: 1800
+username: root
+enabled: true
