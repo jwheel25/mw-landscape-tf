@@ -150,21 +150,21 @@ scripts — a non-shell script (e.g. a `.ps1` or Python script) with any
 attachment fails manifest generation rather than guessing at how to inject
 reassembly code for it.
 
-### Large scripts get the same treatment automatically
+### Large scripts
 
-The Terraform provider's create/update call for a script turns out to send
-every field, including the script's own code, base64-encoded in the query
-string of an HTTP GET — and Landscape's server rejects that outright once
-it's more than a few KB (`414 Request-URI Too Large`). Confirmed
-empirically: 4222 bytes of raw code succeeds, 17053 bytes doesn't.
+The Terraform provider's create/update call for a script sends every
+field, including the script's own code, base64-encoded in the query
+string of an HTTP GET — same as a script attachment. `tools/
+legacy_action_shim.py` converts every one of these legacy-action GETs to
+a POST at the transport layer before it reaches Landscape, so there's no
+practical size limit on a script's code either: you don't need to do
+anything to ship a large script, no matter how long it is.
 
-You don't need to do anything about this either. Any script whose code
-exceeds `MAX_INLINE_CODE_BYTES` (6,000 raw bytes, in `tools/terraform_manifest.py`)
-gets shipped as a `<script-name>.main.sh` attachment instead — chunked the
-same way a large binary attachment would be — and the "code" actually
-pushed to Landscape shrinks to a small wrapper that reassembles and execs
-it. `install-ms-edge.sh` and `install-ms-intune.sh` both go through this
-path today.
+(An earlier version of this pipeline shipped scripts over 6,000 bytes as
+a `<script-name>.main.sh` attachment plus a small reassemble-and-exec
+wrapper, back when the shim only converted attachment calls. See git
+history for `MAX_INLINE_CODE_BYTES`/`wrap_large_code` in
+`tools/terraform_manifest.py` if this ever needs resurrecting.)
 
 ## GitHub is the source of truth
 

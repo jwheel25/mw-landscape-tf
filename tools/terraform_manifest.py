@@ -29,15 +29,18 @@ the script's cwd before anything else runs. Only bash/sh scripts support
 this; a script with any other interpreter and an attachment fails instead
 of guessing.
 
-Large scripts: the Terraform provider's CreateScript call turns out to be
-an HTTP GET with every field — including "code" — base64-encoded into the
-query string. Past a few KB that trips the Landscape server's own URI
-length limit ("414 Request-URI Too Large") — confirmed empirically: 4222
-bytes of raw code succeeds, 17053 bytes doesn't. So any script whose code
-exceeds MAX_INLINE_CODE_BYTES gets the same attachment treatment as a
-binary installer: the whole script body is shipped as a
-"<name>.main.sh" attachment, and the "code" actually pushed to Landscape
-shrinks to a tiny wrapper that reassembles and execs it.
+Large scripts: the Terraform provider's CreateScript call is an HTTP GET
+with every field — including "code" — base64-encoded into the query
+string, same as CreateScriptAttachment. Past a few KB that used to trip
+the Landscape server's own URI length limit ("414 Request-URI Too
+Large"), so large scripts were once shipped as a "<name>.main.sh"
+attachment plus a tiny wrapper that reassembled and exec'd it (see git
+history for MAX_INLINE_CODE_BYTES/wrap_large_code if that ever needs
+resurrecting). tools/legacy_action_shim.py now converts every legacy
+action-API GET — CreateScript included, not just attachments — to a POST
+at the transport layer, which has no such limit, so scripts of any size
+go inline as plain "code" again; see that module's docstring for why the
+conversion didn't used to cover CreateScript.
 
 The attachment Create call is GET-based the same way, and would hit the
 same URI limit for any real-sized file — tools/legacy_action_shim.py
@@ -83,10 +86,6 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 OUTPUT_PATH = Path(__file__).resolve().parent.parent / "terraform" / ".generated" / "manifest.json"
 SECRET_TOKEN_RE = re.compile(r"__SECRET:([A-Z0-9_]+)__")
 ATTACHMENT_MAX_PARTS = 999
-# Comfortably between the largest confirmed-working inline script (4222
-# raw bytes) and the smallest confirmed-failing one (17053 raw bytes) —
-# see the "Large scripts" note in this module's docstring.
-MAX_INLINE_CODE_BYTES = 6_000
 
 
 def substitute_secrets(code: str, script_path: Path) -> str:
@@ -189,30 +188,6 @@ def inject_reassembly(code: str, snippet: str, script_path: Path) -> str:
     return shebang + "\n" + snippet + rest
 
 
-def wrap_large_code(code: str, script_path: Path, chunk_b64_chars: int) -> tuple:
-    """If code is too large for Landscape's GET-based CreateScript call
-    (see the "Large scripts" docstring note), ship it as a
-    "<name>.main.sh" attachment instead and return a small wrapper that
-    reassembles and execs it in its place."""
-    if len(code.encode()) <= MAX_INLINE_CODE_BYTES:
-        return code, []
-
-    main_name = f"{script_path.stem}.main.sh"
-    parts = plan_attachment_parts(main_name, code.encode(), chunk_b64_chars)
-    snippet = build_reassembly_snippet({main_name: [name for name, _ in parts]})
-    wrapper = (
-        "#!/bin/bash\n"
-        + snippet
-        + f'chmod +x -- "{main_name}"\n'
-        + f'exec "./{main_name}"\n'
-    )
-    extra_attachments = [
-        {"filename": part_name, "content_base64": base64.b64encode(chunk).decode("ascii")}
-        for part_name, chunk in parts
-    ]
-    return wrapper, extra_attachments
-
-
 def build_script_entry(script_path: Path, meta: dict, attachment_paths: list, chunk_b64_chars: int, title_prefix: str) -> dict:
     attachment_plans = {}
     attachments = []
@@ -228,8 +203,6 @@ def build_script_entry(script_path: Path, meta: dict, attachment_paths: list, ch
     snippet = build_reassembly_snippet(attachment_plans)
     code = substitute_secrets(script_path.read_text(), script_path)
     code = inject_reassembly(code, snippet, script_path)
-    code, extra_attachments = wrap_large_code(code, script_path, chunk_b64_chars)
-    attachments.extend(extra_attachments)
 
     return {
         "title": title_prefix + meta["title"],
