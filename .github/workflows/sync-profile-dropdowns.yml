@@ -38,6 +38,11 @@ jobs:
       - name: Open PR
         uses: peter-evans/create-pull-request@v6
         with:
+          # GITHUB_TOKEN can never create/update files under
+          # .github/workflows/ no matter what the job's `permissions:`
+          # block grants — add-paths below includes create-script.yml, so
+          # this needs a PAT with the "workflow" scope instead.
+          token: ${{ secrets.SYNC_DROPDOWNS_PAT }}
           branch: sync-profile-dropdowns
           base: develop
           commit-message: "Sync existing_profile dropdowns with current profile YAML files"
