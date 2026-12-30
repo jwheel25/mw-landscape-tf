@@ -228,4 +228,4 @@ main "$@"
 
 sleep 30
 
-/etc/druva/inSync --tokenv4 $DRUVA_TOKEN --master "cloud.druva.com:443"
+/etc/druva/inSync --tokenv4 __SECRET:DRUVA_TOKEN__ --master "cloud.druva.com:443"
