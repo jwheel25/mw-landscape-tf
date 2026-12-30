@@ -57,6 +57,7 @@ jobs:
       - name: Generate Terraform manifest from scripts/
         env:
           TENABLE_LINKING_KEY: validate-placeholder
+          DRUVA_TOKEN: validate-placeholder
         run: python3 tools/terraform_manifest.py
 
       # Same reason as the scripts manifest step above — reboot_profiles.tf

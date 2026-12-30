@@ -42,6 +42,7 @@ jobs:
       - name: Generate Terraform manifest from scripts/
         env:
           TENABLE_LINKING_KEY: ${{ secrets.TENABLE_LINKING_KEY }}
+          DRUVA_TOKEN: ${{ secrets.DRUVA_TOKEN }}
         run: py tools/terraform_manifest.py
 
       # Generates terraform/.generated/reboot_profiles.json from
