@@ -45,10 +45,15 @@ jobs:
       - name: Install dependencies
         run: py -m pip install -r tools/requirements.txt
 
-      - name: Generate Terraform manifest from scripts/
+      # Forwards every repo secret into the job's env so a script's
+      # __SECRET:NAME__ token only ever needs a matching repo secret
+      # added, never a workflow edit — see tools/export_secrets_to_env.py.
+      - name: Export repo secrets as env vars
         env:
-          TENABLE_LINKING_KEY: ${{ secrets.TENABLE_LINKING_KEY }}
-          DRUVA_TOKEN: ${{ secrets.DRUVA_TOKEN }}
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: py tools/export_secrets_to_env.py
+
+      - name: Generate Terraform manifest from scripts/
         run: py tools/terraform_manifest.py
 
       # Generates terraform/.generated/reboot_profiles.json from

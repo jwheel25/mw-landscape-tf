@@ -51,13 +51,20 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml
 
-      # Not a real secret — terraform validate only checks structure/types,
-      # it never talks to Landscape. Needed because scripts.tf reads
-      # terraform/.generated/manifest.json via file(), which must exist.
+      # Not real secrets — terraform validate only checks structure/types,
+      # it never talks to Landscape. Sets a harmless placeholder for every
+      # __SECRET:NAME__ token any script references, so this never needs a
+      # manual update when a script starts referencing a new secret — see
+      # tools/list_referenced_secrets.py.
+      - name: Set placeholder secrets for validation
+        run: |
+          python3 tools/list_referenced_secrets.py | while read -r name; do
+            echo "$name=validate-placeholder" >> "$GITHUB_ENV"
+          done
+
+      # Needed because scripts.tf reads terraform/.generated/manifest.json
+      # via file(), which must exist.
       - name: Generate Terraform manifest from scripts/
-        env:
-          TENABLE_LINKING_KEY: validate-placeholder
-          DRUVA_TOKEN: validate-placeholder
         run: python3 tools/terraform_manifest.py
 
       # Same reason as the scripts manifest step above — reboot_profiles.tf

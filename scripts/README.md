@@ -191,7 +191,13 @@ substitutes every `__SECRET:<NAME>__` token with the matching environment
 variable while generating the manifest — the real value is only ever present
 in the generated manifest (gitignored, never committed) and in Terraform
 state (committed to this repo, but encrypted — see `terraform/backend.tf`
-and `tools/encrypt_state.py`), never
-in this repo. Generation fails loudly if a script references a token whose
-environment variable isn't set, so the deploy job also needs that secret
-added to its `env:` block in the relevant `deploy-*.yml` workflow.
+and `tools/encrypt_state.py`), never in this repo. Generation fails loudly if
+a script references a token whose environment variable isn't set.
+
+That's the only step needed — the `deploy-*.yml`/`reconcile-*.yml` workflows
+export every repository secret into the job's environment automatically
+before running `tools/terraform_manifest.py` (see
+`tools/export_secrets_to_env.py`), and `validate.yml` sets a harmless
+placeholder for every `__SECRET:<NAME>__` token any script references (see
+`tools/list_referenced_secrets.py`). No workflow file needs editing just
+because a script started referencing a new secret.
