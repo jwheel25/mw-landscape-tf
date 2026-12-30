@@ -17,6 +17,14 @@
 # waits for it before releasing the login screen.
 
 ########################################################
+# Secrets and settings to fill in
+########################################################
+CROWDSTRIKE_CLIENT_ID=__SECRET:CROWDSTRIKE_CLIENT_ID__
+CROWDSTRIKE_CLIENT_SECRET=__SECRET:CROWDSTRIKE_CLIENT_SECRET__
+CROWDSTRIKE_FALCON_LICENSE=__SECRET:CROWDSTRIKE_FALCON_LICENSE__
+TENABLE_LINKING_KEY=__SECRET:TENABLE_LINKING_KEY__
+
+########################################################
 # Constants
 ########################################################
 # set -e is NOT used here. Each stage turns it on inside
